@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.npo.player.sampleApp.shared.R
 import nl.npo.player.sampleApp.shared.data.model.AgeProfilePref
+import nl.npo.player.sampleApp.shared.data.model.CastReceiverPref
+import nl.npo.player.sampleApp.shared.data.model.DownloadQualityPref
+import nl.npo.player.sampleApp.shared.data.model.DownloadQualityPref.Companion.keyToPrefs
 import nl.npo.player.sampleApp.shared.data.model.EnvironmentPref
 import nl.npo.player.sampleApp.shared.data.model.PlayNextPref
 import nl.npo.player.sampleApp.shared.data.model.StylingPref
@@ -59,10 +62,6 @@ class SettingsViewModel
             value: Boolean,
         ) {
             when (key) {
-                SettingsKey.Exoplayer -> {
-                    settingsRepository.setUseExoplayer(value)
-                }
-
                 SettingsKey.CustomSettings -> {
                     settingsRepository.setShowCustomSettings(value)
                 }
@@ -108,10 +107,12 @@ class SettingsViewModel
                 }
 
                 SettingsKey.Styling,
+                SettingsKey.CastReceiver,
                 SettingsKey.Environment,
                 SettingsKey.UserType,
                 SettingsKey.ShouldPlayNext,
                 SettingsKey.AgeProfile,
+                SettingsKey.DownloadQuality,
                 -> {
                     Unit
                 }
@@ -125,19 +126,14 @@ class SettingsViewModel
                 is UserTypePref -> settingsRepository.setUserType(value.toDomain())
                 is EnvironmentPref -> settingsRepository.setEnvironment(value.toDomain())
                 is AgeProfilePref -> settingsRepository.setAgeProfile(value.toDomain())
+                is CastReceiverPref -> settingsRepository.setCastReceiver(value)
+                is DownloadQualityPref -> settingsRepository.setDownloadQuality(value.key)
             }
         }
 
         private suspend fun generateSettingsList(supportsCasting: Boolean) {
             _settingsList.value =
                 buildList {
-                    add(
-                        SettingsItem.Switch(
-                            SettingsKey.Exoplayer,
-                            R.string.setting_use_exoplayer,
-                            SettingsSwitchOption(settingsRepository.useExoplayer.first()),
-                        ),
-                    )
                     add(
                         SettingsItem.Picker(
                             SettingsKey.ShouldPlayNext,
@@ -229,6 +225,15 @@ class SettingsViewModel
                                 SettingsSwitchOption(settingsRepository.enableCasting.first()),
                             ),
                         )
+
+                        add(
+                            SettingsItem.Picker(
+                                SettingsKey.CastReceiver,
+                                R.string.setting_cast_receiver,
+                                settingsRepository.castReceiver.first(),
+                                CastReceiverPref.entries,
+                            ),
+                        )
                     }
 
                     add(
@@ -246,6 +251,15 @@ class SettingsViewModel
                             R.string.setting_age_profile,
                             settingsRepository.ageProfile.first().toPref(),
                             AgeProfilePref.entries,
+                        ),
+                    )
+
+                    add(
+                        SettingsItem.Picker(
+                            SettingsKey.DownloadQuality,
+                            R.string.setting_download_quality,
+                            settingsRepository.downloadQuality.first().keyToPrefs(),
+                            DownloadQualityPref.entries,
                         ),
                     )
 

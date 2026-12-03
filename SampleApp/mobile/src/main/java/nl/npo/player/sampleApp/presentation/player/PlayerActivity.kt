@@ -13,12 +13,21 @@ import android.widget.RelativeLayout
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -38,7 +47,7 @@ import nl.npo.player.library.data.offline.model.NPOMedia3OfflineSourceConfig
 import nl.npo.player.library.domain.analytics.model.PageConfiguration
 import nl.npo.player.library.domain.analytics.model.PlayerPageTracker
 import nl.npo.player.library.domain.common.model.PlayerListener
-import nl.npo.player.library.domain.exception.NPOPlayerException
+import nl.npo.player.library.domain.offline.ProgressStorageProvider
 import nl.npo.player.library.domain.player.NPOPlayer
 import nl.npo.player.library.domain.player.error.NPOPlayerError
 import nl.npo.player.library.domain.player.media.NPOPlaybackSpeed
@@ -49,25 +58,27 @@ import nl.npo.player.library.domain.player.ui.model.PlayNextListenerResult
 import nl.npo.player.library.domain.state.StoppedPlayingReason
 import nl.npo.player.library.domain.state.StreamOptions
 import nl.npo.player.library.ext.attachToLifecycle
-import nl.npo.player.library.ext.setupPlayerNotification
 import nl.npo.player.library.npotag.PlayerTagProvider
-import nl.npo.player.library.presentation.compose.ads.NativeAdsOverlayRenderer
+import nl.npo.player.library.presentation.PlayerUI
 import nl.npo.player.library.presentation.compose.ads.NoAdOverlayRenderer
 import nl.npo.player.library.presentation.compose.components.PlayerIcon
 import nl.npo.player.library.presentation.compose.components.PlayerIconButton
 import nl.npo.player.library.presentation.compose.models.SettingType
 import nl.npo.player.library.presentation.compose.state.NPOPlayerUIState
+import nl.npo.player.library.presentation.compose.state.rememberNPOPlayerUIState
 import nl.npo.player.library.presentation.compose.theme.NativePlayerColors
+import nl.npo.player.library.presentation.compose.theme.PlayerTypography
 import nl.npo.player.library.presentation.compose.theme.toPlayerColors
 import nl.npo.player.library.presentation.extension.getMessage
 import nl.npo.player.library.presentation.mobile.compose.components.DefaultMobilePlayerComponents
 import nl.npo.player.library.presentation.mobile.compose.components.MobilePlayerTopBar
 import nl.npo.player.library.presentation.mobile.compose.scene.MobileSceneRenderer
+import nl.npo.player.library.presentation.mobile.compose.theme.mobile
 import nl.npo.player.library.presentation.model.NPOPlayerConfig
 import nl.npo.player.library.presentation.model.NPOPlayerUIConfig
-import nl.npo.player.library.presentation.notifications.NPONotificationManager
 import nl.npo.player.library.presentation.pip.DefaultNPOPictureInPictureHandler
 import nl.npo.player.library.presentation.pip.NPOPictureInPictureHandler
+import nl.npo.player.library.sterads.presentation.ui.MobileSterOverlayRenderer
 import nl.npo.player.sampleApp.R
 import nl.npo.player.sampleApp.databinding.ActivityPlayerBinding
 import nl.npo.player.sampleApp.presentation.BaseActivity
@@ -77,13 +88,14 @@ import nl.npo.player.sampleApp.presentation.ext.isGooglePlayServicesAvailable
 import nl.npo.player.sampleApp.presentation.player.enums.PlaybackSpeeds
 import nl.npo.player.sampleApp.presentation.player.enums.PlayerSettings
 import nl.npo.player.sampleApp.shared.app.PlayerApplication
+import nl.npo.player.sampleApp.shared.data.ads.AdManagerProvider
 import nl.npo.player.sampleApp.shared.extension.observeNonNull
 import nl.npo.player.sampleApp.shared.model.SourceWrapper
 import nl.npo.player.sampleApp.shared.model.StreamRetrievalState
 import nl.npo.player.sampleApp.shared.presentation.viewmodel.LinksViewModel
 import nl.npo.player.sampleApp.shared.presentation.viewmodel.PlayerViewModel
-import nl.npo.player.sampleApp.shared.presentation.viewmodel.UseExoplayer
 import nl.npo.tag.sdk.tracker.PageTracker
+import javax.inject.Inject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
@@ -98,9 +110,11 @@ class PlayerActivity : BaseActivity() {
     private lateinit var sourceWrapper: SourceWrapper
     private val playerViewModel by viewModels<PlayerViewModel>()
     private val linkViewModel by viewModels<LinksViewModel>()
-    private var npoNotificationManager: NPONotificationManager? = null
     private var backstackLost = false
     private var pipHandler: NPOPictureInPictureHandler? = null
+
+    @Inject
+    lateinit var progressStorageProvider: ProgressStorageProvider
 
     private val onPlayPauseListener: PlayerListener =
         object : PlayerListener {
@@ -110,14 +124,14 @@ class PlayerActivity : BaseActivity() {
 
             override fun onPaused(stoppedPlayingReason: StoppedPlayingReason) {
                 binding.btnPlayPause.apply {
-                    isVisible = !fullScreenHandler.isFullscreen
+                    isVisible = !fullScreenHandler.isFullscreen && player?.isAdPlaying != true
                     setImageResource(android.R.drawable.ic_media_play)
                 }
             }
 
             override fun onPlaying() {
                 binding.btnPlayPause.apply {
-                    isVisible = !fullScreenHandler.isFullscreen
+                    isVisible = !fullScreenHandler.isFullscreen && player?.isAdPlaying != true
                     setImageResource(android.R.drawable.ic_media_pause)
                 }
             }
@@ -127,9 +141,20 @@ class PlayerActivity : BaseActivity() {
                 streamOptions: StreamOptions,
             ) {
                 binding.btnPlayPause.apply {
-                    isVisible = !fullScreenHandler.isFullscreen
+                    isVisible = !fullScreenHandler.isFullscreen && player?.isAdPlaying != true
                     setImageResource(android.R.drawable.ic_media_play)
                 }
+            }
+
+            override fun onAdBreakStarted(adCount: Int) {
+                // The Ster overlay renders its own cast button, so hide this one to avoid a duplicate.
+                binding.composeCastButton.isVisible = false
+                hideButtons()
+            }
+
+            override fun onAdBreakFinished() {
+                if (!fullScreenHandler.isFullscreen) showButtons()
+                binding.composeCastButton.isVisible = isCastButtonAvailable()
             }
 
             override fun onSourceError(
@@ -167,7 +192,7 @@ class PlayerActivity : BaseActivity() {
 
     private val castStateListener: CastStateListener =
         CastStateListener { state ->
-            binding.composeCastButton.isVisible = true
+            binding.composeCastButton.isVisible = player?.isAdPlaying != true
         }
 
     private val retryListener: (Duration) -> Unit = {
@@ -189,7 +214,9 @@ class PlayerActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         NPOCasting.updateCastingContext(this)
-        pipHandler?.exitPictureInPicture()
+        if (!isInPictureInPictureMode) {
+            pipHandler?.exitPictureInPicture()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -203,23 +230,16 @@ class PlayerActivity : BaseActivity() {
             return
         }
 
-        playerViewModel.getConfiguration { playerConfig, npoPlayerColors, useExoplayer, playerUIConfig ->
-            loadSource(sourceWrapper, playerConfig, npoPlayerColors, useExoplayer, playerUIConfig)
+        playerViewModel.getConfiguration { playerConfig, npoPlayerColors, playerUIConfig ->
+            loadSource(sourceWrapper, playerConfig, npoPlayerColors, playerUIConfig)
         }
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE && !fullScreenHandler.isFullscreen) {
-            binding.npoVideoPlayerNative.setFullScreen(true)
-        }
-        super.onConfigurationChanged(newConfig)
-    }
-
+    @OptIn(ExperimentalComposeUiApi::class)
     private fun loadSource(
         sourceWrapper: SourceWrapper,
         playerConfig: NPOPlayerConfig,
         npoPlayerColors: NativePlayerColors?,
-        useExoplayer: UseExoplayer,
         playerUIConfig: NPOPlayerUIConfig,
     ) {
         this.sourceWrapper = sourceWrapper
@@ -232,102 +252,113 @@ class PlayerActivity : BaseActivity() {
                         PageConfiguration(title),
                     )
 
-            try {
-                player =
-                    NPOPlayerLibrary
-                        .getPlayer(
-                            context = binding.root.context,
-                            npoPlayerConfig = playerConfig,
-                            pageTracker = pageTracker,
-                            useExoplayer = useExoplayer,
-                        ).apply {
-                            val player = this
+            player =
+                NPOPlayerLibrary
+                    .getPlayer(
+                        npoPlayerConfig = playerConfig,
+                        pageTracker = pageTracker,
+                        adManager = AdManagerProvider.getAdManager(),
+                        progressStorageProvider = progressStorageProvider,
+                    ).apply {
+                        val player = this
 
-                            val defaultPipHandler =
-                                DefaultNPOPictureInPictureHandler(
-                                    this@PlayerActivity,
-                                    player,
-                                ).also {
-                                    pipHandler = it
-                                }
-
-                            eventEmitter.addListener(onPlayPauseListener)
-                            setupPlayerNotification(
-                                NOTIFICATION_CHANNEL_ID,
-                                R.string.app_name,
-                                R.drawable.ic_launcher_foreground,
-                                NOTIFICATION_ID,
-                            )
-                            attachToLifecycle(lifecycle)
-                            changePageTracker(this, title)
-                            setTokenRefreshCallback(retryListener)
-                            setPlayNextListener { action ->
-                                when (action) {
-                                    is PlayNextListenerResult.Triggered -> playRandom()
-                                }
+                        val defaultPipHandler =
+                            DefaultNPOPictureInPictureHandler(
+                                this@PlayerActivity,
+                                player,
+                            ).also {
+                                pipHandler = it
                             }
 
-                            binding.npoVideoPlayerNative.apply {
-                                val adOverlay =
-                                    if (playerViewModel.isSterUIEnabled.value) {
-                                        player.adManager.supplyDefaultAdsOverlayViewClass()
-                                    } else {
-                                        null
-                                    }
+                        eventEmitter.addListener(onPlayPauseListener)
+                        attachToLifecycle(lifecycle)
+                        changePageTracker(this, title)
+                        setTokenRefreshCallback(retryListener)
+                        setPlayNextListener { action ->
+                            when (action) {
+                                is PlayNextListenerResult.Triggered -> playRandom()
+                            }
+                        }
 
-                                attachPlayer(
-                                    npoPlayer = player,
-                                    npoPlayerColors =
-                                        (
-                                            npoPlayerColors
-                                                ?: NativePlayerColors()
-                                        ).toPlayerColors(),
-                                    sceneOverlays =
+                        binding.npoVideoPlayerNative.apply {
+                            setViewCompositionStrategy(
+                                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
+                            )
+                            setContent {
+                                val uiState = rememberNPOPlayerUIState(player)
+
+                                val configuration = LocalConfiguration.current
+                                LaunchedEffect(configuration.orientation) {
+                                    if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+                                        !fullScreenHandler.isFullscreen
+                                    ) {
+                                        uiState.setFullScreen(true)
+                                    }
+                                }
+
+                                LaunchedEffect(uiState) {
+                                    uiState.setUIConfig(playerUIConfig)
+                                    uiState.setFullScreenHandler(fullScreenHandler)
+                                    uiState.setPipHandler(defaultPipHandler)
+
+                                    playerViewModel.hasCustomSettings {
+                                        uiState.settings.setSettingsOverride(
+                                            listOf(
+                                                object : SettingType.Custom {
+                                                    override val id: String = "custom_settings"
+                                                    override val label: String =
+                                                        "Open custom settings"
+                                                },
+                                            ),
+                                        )
+                                        uiState.settings.setCustomSettingsClickListener { showSettings() }
+                                    }
+                                }
+
+                                val isSterUIEnabled by playerViewModel.isSterUIEnabled.collectAsState()
+                                val sceneOverlays =
+                                    remember(player, isSterUIEnabled) {
                                         MobileSceneRenderer(
-                                            adOverlay?.let {
-                                                NativeAdsOverlayRenderer(
-                                                    adOverlay,
+                                            if (isSterUIEnabled) {
+                                                MobileSterOverlayRenderer(
                                                     onBackAction = { onBackPressedDispatcher.onBackPressed() },
+                                                    castButton = { CastButton() },
                                                 )
-                                            } ?: NoAdOverlayRenderer,
-                                        ),
-                                    components =
+                                            } else {
+                                                NoAdOverlayRenderer
+                                            },
+                                        )
+                                    }
+                                val components =
+                                    remember(player) {
                                         if (npoPlayerColors != null) {
                                             CustomPlayerComponents { onBackPressedDispatcher.onBackPressed() }
                                         } else {
                                             DefaultMobilePlayerComponents()
-                                        },
-                                )
-                                setUIConfig(playerUIConfig)
+                                        }
+                                    }
 
-                                setFullScreenHandler(fullScreenHandler)
-                                enablePictureInPictureSupport(defaultPipHandler)
-
-                                playerViewModel.hasCustomSettings {
-                                    setSettingsOverride(
-                                        listOf(
-                                            object : SettingType.Custom {
-                                                override val id: String = "custom_settings"
-                                                override val label: String = "Open custom settings"
-                                            },
-                                        ),
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    PlayerUI.Surface(
+                                        modifier = Modifier.fillMaxSize(),
+                                        state = uiState,
                                     )
-                                    setCustomSettingsClickListener { showSettings() }
+                                    PlayerUI.Overlay(
+                                        modifier = Modifier.fillMaxSize(),
+                                        state = uiState,
+                                        typography = PlayerTypography.mobile(),
+                                        sceneOverlays = sceneOverlays,
+                                        npoPlayerColors =
+                                            (
+                                                npoPlayerColors
+                                                    ?: NativePlayerColors()
+                                            ).toPlayerColors(),
+                                        components = components,
+                                    )
                                 }
                             }
                         }
-            } catch (e: NPOPlayerException.PlayerInitializationException) {
-                AlertDialog
-                    .Builder(this)
-                    .setTitle("Error")
-                    .setMessage("Player Analytics not initialized correctly. ${e.message}")
-                    .setCancelable(false)
-                    .setPositiveButton(
-                        "Ok",
-                    ) { _, _ -> finish() }
-                    .show()
-                return
-            }
+                    }
         } else {
             val player = player ?: return
             // Note: This is only to simulate switching pages. A normal app shouldn't need to do such a switch at stream load, only when switching to a new page with the same player..
@@ -414,12 +445,13 @@ class PlayerActivity : BaseActivity() {
 
     override fun onDestroy() {
         player?.apply {
-            if (!NPOCasting.isCastingConnected()) destroy()
+            if (!NPOCasting.isCastingConnected()) {
+                unload()
+                destroy()
+            }
             eventEmitter.removeListener(onPlayPauseListener)
         }
-        binding.npoVideoPlayerNative.destroy()
 
-        npoNotificationManager?.setPlayer(null)
         if (isGooglePlayServicesAvailable()) {
             CastContext
                 .getSharedInstance(this@PlayerActivity)
@@ -462,8 +494,10 @@ class PlayerActivity : BaseActivity() {
         }
     }
 
+    private fun isCastButtonAvailable() = NPOCasting.isCastingEnabled && isGooglePlayServicesAvailable()
+
     private fun ActivityPlayerBinding.setupCastButton() {
-        if (!NPOCasting.isCastingEnabled || !isGooglePlayServicesAvailable()) {
+        if (!isCastButtonAvailable()) {
             composeCastButton.isVisible = false
             return
         }
@@ -488,8 +522,8 @@ class PlayerActivity : BaseActivity() {
             } // ?.filter { it.avType != player?.lastLoadedSource?.avType }
                 ?.random()
                 ?.let { newSource ->
-                    playerViewModel.getConfiguration { config, npoPlayerColors, useExoplayer, playerUIConfig ->
-                        loadSource(newSource, config, npoPlayerColors, useExoplayer, playerUIConfig)
+                    playerViewModel.getConfiguration { config, npoPlayerColors, playerUIConfig ->
+                        loadSource(newSource, config, npoPlayerColors, playerUIConfig)
                     }
                 }
         }
@@ -819,10 +853,6 @@ class PlayerActivity : BaseActivity() {
     }
 
     companion object {
-        private const val NOTIFICATION_CHANNEL_ID = "NPO-PlayerSampleApp"
-        private const val NOTIFICATION_ID = 1
-        private const val MEDIA_SESSION_TAG = "npo-player-mediaSession"
-
         @Suppress("DEPRECATION")
         fun Intent.getSourceWrapper(): SourceWrapper? {
             val offlineSource: NPOMedia3OfflineSourceConfig?

@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import nl.npo.player.library.domain.player.ui.model.PlayNext
 import nl.npo.player.sampleApp.shared.data.model.AgeProfileInt
+import nl.npo.player.sampleApp.shared.data.model.CastReceiverPref
 import nl.npo.player.sampleApp.shared.data.model.EnvironmentPref
 import nl.npo.player.sampleApp.shared.data.model.StylingPref
 import nl.npo.player.sampleApp.shared.data.model.UserTypePref
@@ -19,12 +20,6 @@ class SettingsRepositoryImpl
     constructor(
         private val prefs: SettingsPreferences,
     ) : SettingsRepository {
-        override val useExoplayer: Flow<Boolean> = prefs.useExoplayer
-
-        override suspend fun setUseExoplayer(useExoplayer: Boolean) {
-            prefs.setUseExoplayer(useExoplayer)
-        }
-
         override val styling: Flow<Styling> =
             prefs.styling.map(StylingPref::toDomain)
 
@@ -96,6 +91,13 @@ class SettingsRepositoryImpl
             prefs.setEnableCasting(enabled)
         }
 
+        override val castReceiver: Flow<CastReceiverPref> =
+            prefs.castReceiver
+
+        override suspend fun setCastReceiver(receiver: CastReceiverPref) {
+            prefs.setCastReceiver(receiver)
+        }
+
         override val environment: Flow<Environment> =
             prefs.environment.map(EnvironmentPref::toDomain)
 
@@ -126,5 +128,12 @@ class SettingsRepositoryImpl
 
         override suspend fun setUsePreloadManagerShorts(usePreloadManager: Boolean) {
             prefs.setUsePreLoadManagerShorts(usePreloadManager)
+        }
+
+        override val downloadQuality: Flow<String>
+            get() = prefs.downloadQuality
+
+        override suspend fun setDownloadQuality(dqKey: String) {
+            prefs.setDownloadQuality(dqKey)
         }
     }

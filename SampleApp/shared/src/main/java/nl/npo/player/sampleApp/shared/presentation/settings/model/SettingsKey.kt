@@ -1,7 +1,6 @@
 package nl.npo.player.sampleApp.shared.presentation.settings.model
 
 enum class SettingsKey {
-    Exoplayer,
     Styling,
     UserType,
     CustomSettings,
@@ -13,8 +12,10 @@ enum class SettingsKey {
     PauseOnSwitchToCellularNetwork,
     ShouldPlayNext,
     EnableCasting,
+    CastReceiver,
     Environment,
     AgeProfile,
+    DownloadQuality,
     ChapterSkippingEnabled,
     ChapterSkippingAlwaysFeatured,
     PreloadManagerShorts,

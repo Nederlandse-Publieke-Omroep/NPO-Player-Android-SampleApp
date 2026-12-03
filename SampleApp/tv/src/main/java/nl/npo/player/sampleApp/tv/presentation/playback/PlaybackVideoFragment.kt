@@ -10,13 +10,14 @@ import androidx.leanback.media.PlaybackTransportControlGlue
 import androidx.leanback.widget.PlaybackControlsRow
 import dagger.hilt.android.AndroidEntryPoint
 import nl.npo.player.library.NPOPlayerLibrary
-import nl.npo.player.library.data.offline.model.NPOOfflineSourceConfig
+import nl.npo.player.library.data.offline.model.NPOMedia3OfflineSourceConfig
 import nl.npo.player.library.domain.events.NPOPlayerEvent
 import nl.npo.player.library.domain.player.NPOPlayer
 import nl.npo.player.library.domain.player.model.NPOSourceConfig
 import nl.npo.player.library.ext.attachToLifecycle
 import nl.npo.player.library.npotag.PlayerTagProvider
 import nl.npo.player.library.presentation.tv.adapter.NPOLeanbackPlayerAdapter
+import nl.npo.player.sampleApp.shared.data.ads.AdManagerProvider
 import nl.npo.player.sampleApp.shared.model.SourceWrapper
 import nl.npo.player.sampleApp.shared.model.StreamRetrievalState
 import nl.npo.player.sampleApp.shared.presentation.viewmodel.PlayerViewModel
@@ -56,16 +57,15 @@ class PlaybackVideoFragment : VideoSupportFragment() {
             return
         }
 
-        playerViewModel.getConfiguration { playerConfig, npoPlayerColors, useExoplayer, playerUIConfig ->
+        playerViewModel.getConfiguration { playerConfig, npoPlayerColors, playerUIConfig ->
             val pageTracker = activity.pageTracker ?: return@getConfiguration
             val playerPageTracker = PlayerTagProvider.getPageTracker(pageTracker)
             player =
                 NPOPlayerLibrary
                     .getPlayer(
-                        context = context,
                         npoPlayerConfig = playerConfig,
                         pageTracker = PlayerTagProvider.getPageTracker(pageTracker),
-                        useExoplayer = useExoplayer,
+                        adManager = AdManagerProvider.getAdManager(),
                     ).apply {
                         attachToLifecycle(lifecycle)
                         updatePageTracker(playerPageTracker)
@@ -78,20 +78,25 @@ class PlaybackVideoFragment : VideoSupportFragment() {
             mTransportControlGlue = PlaybackTransportControlGlue(activity, playerAdapter)
             mTransportControlGlue.host = glueHost
             when {
-                sourceWrapper.npoSourceConfig is NPOOfflineSourceConfig ->
+                sourceWrapper.npoSourceConfig is NPOMedia3OfflineSourceConfig -> {
                     loadStreamURL(
-                        sourceWrapper.npoSourceConfig as NPOOfflineSourceConfig,
+                        sourceWrapper.npoSourceConfig as NPOMedia3OfflineSourceConfig,
                     )
+                }
 
-                sourceWrapper.getStreamLink ->
+                sourceWrapper.getStreamLink -> {
                     playerViewModel.retrieveSource(
                         sourceWrapper,
                         ::handleTokenState,
                     )
+                }
 
-                sourceWrapper.npoSourceConfig != null -> loadStreamURL(sourceWrapper.npoSourceConfig!!)
+                sourceWrapper.npoSourceConfig != null -> {
+                    loadStreamURL(sourceWrapper.npoSourceConfig!!)
+                }
+
                 else -> {
-                    /** NO-OP **/
+                    // NO-OP
                 }
             }
         }
@@ -99,12 +104,15 @@ class PlaybackVideoFragment : VideoSupportFragment() {
 
     private fun handleTokenState(retrievalState: StreamRetrievalState) {
         when (retrievalState) {
-            is StreamRetrievalState.Success -> loadStreamURL(retrievalState.npoSourceConfig)
+            is StreamRetrievalState.Success -> {
+                loadStreamURL(retrievalState.npoSourceConfig)
+            }
 
-            is StreamRetrievalState.Error ->
+            is StreamRetrievalState.Error -> {
                 player.publishEvent(
                     NPOPlayerEvent.Player.Error(retrievalState.error, player.isRetryPossible),
                 )
+            }
 
             StreamRetrievalState.Loading,
 

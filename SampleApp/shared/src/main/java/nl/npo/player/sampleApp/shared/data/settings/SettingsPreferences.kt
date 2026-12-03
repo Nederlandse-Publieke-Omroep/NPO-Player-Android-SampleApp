@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import nl.npo.player.library.domain.player.ui.model.PlayNext
 import nl.npo.player.sampleApp.shared.data.model.AgeProfileInt
+import nl.npo.player.sampleApp.shared.data.model.CastReceiverPref
 import nl.npo.player.sampleApp.shared.data.model.EnvironmentPref
 import nl.npo.player.sampleApp.shared.data.model.StylingPref
 import nl.npo.player.sampleApp.shared.data.model.UserTypePref
@@ -28,7 +29,6 @@ class SettingsPreferences
         private val defaultSettings: DefaultSettings,
     ) {
         object Keys {
-            val useExoplayer = booleanPreferencesKey("useExoplayer")
             val styling = stringPreferencesKey("styling")
             val userType = stringPreferencesKey("userType")
             val settingsType = booleanPreferencesKey("settingsType")
@@ -43,23 +43,13 @@ class SettingsPreferences
             val playNextDuration = intPreferencesKey("playNextDuration")
             val playNextOffset = intPreferencesKey("playNextOffset")
             val enableCasting = booleanPreferencesKey("enableCasting")
+            val castReceiver = stringPreferencesKey("castReceiver")
             val environment = stringPreferencesKey("environment")
             val ageProfile = intPreferencesKey("ageProfile")
+            val downloadQuality = stringPreferencesKey("downloadQuality")
             val chapterSkippingEnabled = booleanPreferencesKey("chapterSkippingEnabled")
             val chapterSkippingAlwaysFeatured = booleanPreferencesKey("chapterSkippingAlwaysFeatured")
             val preloadManagerShorts = booleanPreferencesKey("preLoadManagerShorts")
-        }
-
-        val useExoplayer: Flow<Boolean>
-            get() =
-                dataStore.data.map { prefs ->
-                    prefs[Keys.useExoplayer] ?: defaultSettings.useExoplayer
-                }
-
-        suspend fun setUseExoplayer(show: Boolean) {
-            dataStore.edit { prefs ->
-                prefs[Keys.useExoplayer] = show
-            }
         }
 
         val styling: Flow<StylingPref>
@@ -206,6 +196,19 @@ class SettingsPreferences
             }
         }
 
+        val castReceiver: Flow<CastReceiverPref>
+            get() =
+                dataStore.data.map { prefs ->
+                    CastReceiverPref.getByKey(prefs[Keys.castReceiver].orEmpty())
+                        ?: defaultSettings.castReceiver
+                }
+
+        suspend fun setCastReceiver(value: CastReceiverPref) {
+            dataStore.edit { prefs ->
+                prefs[Keys.castReceiver] = value.key
+            }
+        }
+
         val environment: Flow<EnvironmentPref>
             get() =
                 dataStore.data.map { prefs ->
@@ -228,6 +231,18 @@ class SettingsPreferences
         suspend fun setAgeProfile(ageProfile: AgeProfileInt) {
             dataStore.edit { prefs ->
                 prefs[Keys.ageProfile] = ageProfile
+            }
+        }
+
+        val downloadQuality: Flow<String>
+            get() =
+                dataStore.data.map { prefs ->
+                    prefs[Keys.downloadQuality] ?: defaultSettings.downloadQuality
+                }
+
+        suspend fun setDownloadQuality(dqKey: String) {
+            dataStore.edit { prefs ->
+                prefs[Keys.downloadQuality] = dqKey
             }
         }
 

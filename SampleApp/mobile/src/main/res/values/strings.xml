@@ -18,17 +18,25 @@
     <string name="header_video">Video</string>
     <string name="delete_offline_confirmation">Are you sure you want to delete the offline content for "%1$s"?</string>
     <string name="delete_offline_title">"Delete offline content"</string>
-    <string name="delete_legacy_title">"Delete unsupported offline content"</string>
-    <string name="delete_legacy_body">"We detected unsupported (Bitmovin) offline items. They can't be played anymore. Delete them?"</string>
     <string name="offline_header">Offline</string>
+    <string name="download_not_started">Download not started yet</string>
+    <string name="download_in_progress">Downloading %1$d%% · %2$s</string>
+    <string name="download_paused">Paused at %1$d%% · %2$s</string>
+    <string name="download_initializing">Preparing download…</string>
+    <string name="download_deleting">Removing download…</string>
+    <string name="download_deleted">Download removed. Click to restart download.</string>
+    <string name="download_finished">Download finished: %1$s</string>
+    <string name="download_failed">Download failed: %1$s</string>
+    <string name="download_error_title">Download error</string>
+    <string name="download_error_body">Something went wrong while downloading "%1$s".\n\n%2$s\n\nDo you want to retry?</string>
+    <string name="download_error_retry">Retry</string>
+    <string name="download_error_toast">Download failed for "%1$s"</string>
+    <string name="download_error_unknown">Unknown error</string>
+    <string name="download_drm_content_description_in_progress">"\nDownloading new license!"</string>
+    <string name="download_drm_content_description_failed">"\nOffline DRM license download failed. Click to refresh (needs connection)."</string>
+    <string name="download_drm_content_description_finished">"\nDRM Expires in: %1$s"</string>
+    <string name="download_drm_content_description_finished_expired">"\nOffline DRM license has expired. Click to refresh (needs connection)."</string>
 
-    <!--    For testing S&A Audio Receiver-->
-<!--        <string name="cast_receiver_id" translatable="false">40F0C1EC</string>-->
-    <!--    NPO Player Receiver-->
-<!--    <string name="cast_receiver_id" translatable="false">CC38EB17</string>-->
-    <!--    For acceptance testing NPO Player Receiver-->
-<!--        <string name="cast_receiver_id" translatable="false">B2FD41AA</string>-->
-    <!--    For test testing NPO Player Receiver-->
-    <string name="cast_receiver_id_test" translatable="false">72990B99</string>
     <string name="debug_casting">onScreenDebug=true</string>
+    <string name="media_route_menu_title">Cast</string>
 </resources>
