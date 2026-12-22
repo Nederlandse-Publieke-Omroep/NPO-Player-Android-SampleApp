@@ -15,7 +15,6 @@ import nl.npo.player.library.domain.player.model.NPOSourceConfig
 import nl.npo.player.library.domain.streamLink.provider.StreamLinkReloadProvider
 import nl.npo.player.library.npotag.mapper.AnalyticsEnvironmentMapper
 import nl.npo.player.library.npotag.model.AnalyticsConfiguration
-import nl.npo.player.library.presentation.model.NPOOfflineContentConfig
 import nl.npo.player.sampleApp.shared.BuildConfig
 import nl.npo.player.sampleApp.shared.data.ads.AdManagerProvider
 import nl.npo.player.sampleApp.shared.data.extensions.toPlayerEnvironment
@@ -51,7 +50,7 @@ open class SampleApplication :
         val list = listOf(ChuckerInterceptor.Builder(this).build())
         val enableCasting = settingsRepository.enableCasting.first()
         val environment = settingsRepository.environment.first().toPlayerEnvironment()
-        val offlineContentQuality =
+        val offlineContentConfig =
             settingsRepository.downloadQuality
                 .first()
                 .keyToPrefs()
@@ -62,7 +61,7 @@ open class SampleApplication :
             debugLogging = true
             addInterceptors(list)
             this.streamLinkReloadProvider = getStreamLinkReloader()
-            this.offlineContentConfig = NPOOfflineContentConfig(offlineContentQuality)
+            this.offlineContentConfig = offlineContentConfig
         }
         if (withNPOTag) {
             // Either create your own NpoTag implementation which can be used for app analytics:
