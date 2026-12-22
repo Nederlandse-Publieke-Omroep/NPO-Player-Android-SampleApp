@@ -214,6 +214,8 @@ class MainFragment : BrowseSupportFragment() {
             nl.npo.player.sampleApp.shared.R.string.setting_pause_when_noisy,
             nl.npo.player.sampleApp.shared.R.string.setting_pause_on_cellular,
             nl.npo.player.sampleApp.shared.R.string.setting_enable_casting,
+            nl.npo.player.sampleApp.shared.R.string.setting_download_quality,
+            nl.npo.player.sampleApp.shared.R.string.setting_use_preload_manager_shorts,
             -> false
 
             else -> true
