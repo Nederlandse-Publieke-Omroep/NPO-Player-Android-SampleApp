@@ -4,11 +4,13 @@ import androidx.core.graphics.toColorInt
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nl.npo.player.library.NPOPlayerLibrary
 import nl.npo.player.library.data.extensions.copy
 import nl.npo.player.library.data.extensions.toNPOPlayerError
@@ -53,7 +55,13 @@ class PlayerViewModel
         ) {
             viewModelScope.launch {
                 callback(StreamRetrievalState.Loading)
-                fetchAndMergeSource(item)?.let(callback)
+                withContext(Dispatchers.IO) {
+                    fetchAndMergeSource(item)?.let { streamRetrievalState ->
+                        withContext(Dispatchers.Main) {
+                            callback(streamRetrievalState)
+                        }
+                    }
+                }
             }
         }
 
