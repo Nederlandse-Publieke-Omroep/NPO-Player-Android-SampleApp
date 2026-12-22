@@ -13,7 +13,6 @@ import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
 import nl.npo.player.library.NPOCasting
 import nl.npo.player.library.NPOPlayerLibrary
-import nl.npo.player.library.presentation.model.NPOOfflineContentConfig
 import nl.npo.player.sampleApp.presentation.compose.views.MainScreen
 import nl.npo.player.sampleApp.presentation.ext.isGooglePlayServicesAvailable
 import nl.npo.player.sampleApp.shared.data.model.CastReceiverPref
@@ -89,11 +88,7 @@ class MainActivity : BaseActivity() {
         }
 
         viewModel.downloadQuality.observe(this) { downloadQuality ->
-            NPOPlayerLibrary.Offline.setOfflineContentConfig(
-                NPOOfflineContentConfig(
-                    downloadQuality.keyToPrefs().toDomain(),
-                ),
-            )
+            NPOPlayerLibrary.Offline.setOfflineContentConfig(downloadQuality.keyToPrefs().toDomain())
         }
     }
 
